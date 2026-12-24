@@ -12,7 +12,7 @@ start() {
 
 	$cli lani
 	$cli lancs 2 2 0 1
-	$cli lannoi
+	# lannoi skipped: auto-probe already created lct interface at boot
 	# host port 0: SGMII auto, TBI_PHY, full duplex, no flow, 2500, SerDes aneg
 	$cli lanpcs 0 0 -1 4 15 1 4 5 0 0 1518 1 3 0 0
 	$cli lanpe 0
