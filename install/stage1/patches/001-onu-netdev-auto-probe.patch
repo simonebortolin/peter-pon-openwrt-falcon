@@ -1,0 +1,37 @@
+--- a/package/gpon/gpon-onu-drv/src/netdev/drv_onu_netdev.c
++++ b/package/gpon/gpon-onu-drv/src/netdev/drv_onu_netdev.c
+@@ -689,6 +689,8 @@
+ 	};
+
++static struct platform_device *onu_netdev_auto_pdev;
++
+ STATIC __attribute__((__noipa__)) int __init onu_netdev_mod_init(void)	/* noipa: gpon cpu0 island */
+ {
+ 	int ret;
+@@ -706,6 +708,15 @@
+ 		return -ENODEV;
+ 	}
+
++	onu_netdev_auto_pdev = platform_device_register_simple(
++				ONU_NETDEV_NAME, PLATFORM_DEVID_NONE, NULL, 0);
++	if (IS_ERR(onu_netdev_auto_pdev)) {
++		SW_INFO("auto-probe deferred to userspace\n");
++		onu_netdev_auto_pdev = NULL;
++	} else {
++		SW_INFO("auto-probe: lct interface(s) created\n");
++	}
++
+ 	return 0;
+ }
+
+@@ -714,6 +725,10 @@
+ 	SW_DBG("exit\n");
+
+ 	net_buf_ops_register(NULL);
++	if (onu_netdev_auto_pdev) {
++		platform_device_unregister(onu_netdev_auto_pdev);
++		onu_netdev_auto_pdev = NULL;
++	}
+
+ 	platform_driver_unregister(&onu_netdev_driver);
+ }
