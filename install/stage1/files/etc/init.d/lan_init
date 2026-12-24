@@ -8,16 +8,21 @@ start() {
 	[ -c /dev/onu0 ] || return 0
 	[ -x "$cli" ] || return 0
 
-	logger -t lan_init "initializing LAN subsystem"
+	logger -t lan_init "initializing GPE + LAN subsystem"
 
+	# GPE init: load firmware and start the packet engine
+	# params: fw fsqm iqm tmu ictrll[4] octrll[4] ictrlg octrlg arb_mode num_pe llt_min llt_max olt_type
+	$cli gpei falcon_gpe_fw.bin 1 1 1 1 1 1 1 1 1 1 1 1 1 0 6 0 0 0
+	logger -t lan_init "gpei returned $?"
+
+	# LAN hardware init
 	$cli lani
 	$cli lancs 2 2 0 1
-	# lannoi skipped: auto-probe already created lct interface at boot
 	# host port 0: SGMII auto, TBI_PHY, full duplex, no flow, 2500, SerDes aneg
 	$cli lanpcs 0 0 -1 4 15 1 4 5 0 0 1518 1 3 0 0
 	$cli lanpe 0
 
-	sleep 1
+	sleep 2
 
 	if ip link show lct0 >/dev/null 2>&1; then
 		ip addr add 10.10.1.1/24 dev lct0

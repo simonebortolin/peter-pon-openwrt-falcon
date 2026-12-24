@@ -2,3 +2,4 @@ install/stage1/__pycache__/
 install/stage1/pmg3000-stage1.bin
 install/stage1/pmg3000-stage1.upf
 openwrt/
+install/stage1/files/lib/firmware/sfu/
