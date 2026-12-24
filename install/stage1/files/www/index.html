@@ -71,7 +71,7 @@ btn.onclick=function(){
     try{var r=JSON.parse(xhr.responseText);
       if(r.ok){status.innerHTML='<span class="ok">'+esc(r.msg)+'</span>';
         btn.textContent='Rebooting…';setTimeout(function(){
-          status.innerHTML+='\\n\\nThe module is rebooting into Peter-Pon.\\nWait about two minutes, then open <a href="http://192.168.1.1" style="color:#4488cc">192.168.1.1</a>.'},2000)}
+          status.innerHTML+='\\n\\nThe module is rebooting into Peter-Pon.\\nWait about two minutes, then open <a href="http://192.168.1.1" style="color:#4488cc">192.168.1.1</a>.\\n(Peter-Pon uses 192.168.1.1, not 10.10.1.1)'},2000)}
       else{status.innerHTML='<span class="err">'+esc(r.msg)+'</span>';btn.disabled=false;btn.textContent='Flash firmware'}}
     catch(x){status.innerHTML='<span class="err">'+esc(xhr.responseText||'No response')+'</span>';btn.disabled=false;btn.textContent='Flash firmware'}};
   xhr.onerror=function(){status.innerHTML='<span class="err">Upload failed (connection lost).</span>';btn.disabled=false;btn.textContent='Flash firmware'};
