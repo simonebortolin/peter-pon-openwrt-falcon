@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: GPL-2.0-only
-# Stage 1 installer for Zyxel PMG3000-D20B: a minimal initramfs image that provides a web interface
-# to upload and flash the full Peter-Pon firmware. Built from the same OpenWrt tree as the main image.
-# Copy to .config in the OpenWrt tree, then make defconfig && make.
-# The resulting *-initramfs-kernel.bin is wrapped in a T&W header by tw_pack.py.
+# Stage 1 installer for Zyxel PMG3000-D20B — stripped full build
+# Starts from the full Peter-Pon package set, removes LuCI, firewall, SSH, dnsmasq,
+# and other non-essential packages to fit in the 3648 KiB ImageA partition.
+# The GPON stack (GPE firmware, omci-utils-ng) is KEPT so the LAN interface
+# initializes properly through the normal config_onu boot sequence.
+# Built as initramfs so the entire flash can be repartitioned for stage 2.
 CONFIG_KERNEL_BUILD_DOMAIN="buildhost"
 CONFIG_KERNEL_BUILD_USER="builder"
 CONFIG_TARGET_lantiq=y
@@ -69,51 +71,91 @@ CONFIG_KERNEL_DEVMEM=y
 # CONFIG_KERNEL_STACKPROTECTOR is not set
 # CONFIG_KERNEL_SWAP is not set
 # CONFIG_KERNEL_WERROR is not set
-# packages: minimal — the web server, mtd writer, and what the conversion script needs
+# --- GPON stack: KEPT for proper LAN initialization ---
+CONFIG_PACKAGE_gpon-stack-bin=y
+CONFIG_PACKAGE_gpon-stack-config=y
+CONFIG_PACKAGE_gpon-stack-firmware=y
+CONFIG_PACKAGE_kmod-gpon-onu-drv=y
+CONFIG_PACKAGE_kmod-gpon-optic-drv=y
+CONFIG_PACKAGE_kmod-gpon-sfp-i2c-drv=y
+CONFIG_PACKAGE_kmod-ltq-ifxos=y
+CONFIG_PACKAGE_omci-utils-ng=y
+# --- core system packages ---
 CONFIG_PACKAGE_mtd=y
 CONFIG_PACKAGE_uhttpd=y
+CONFIG_PACKAGE_uboot-envtools=y
+CONFIG_PACKAGE_netifd=y
 # CONFIG_PACKAGE_uhttpd-mod-ubus is not set
 # CONFIG_PACKAGE_uhttpd-mod-ucode is not set
-# no LuCI, no rpcd, no cgi-io
+# --- REMOVE: LuCI (biggest savings) ---
 # CONFIG_PACKAGE_luci-base is not set
-# CONFIG_PACKAGE_rpcd is not set
+# CONFIG_PACKAGE_luci-mod-admin-full is not set
+# CONFIG_PACKAGE_luci-mod-network is not set
+# CONFIG_PACKAGE_luci-mod-status is not set
+# CONFIG_PACKAGE_luci-mod-system is not set
+# CONFIG_PACKAGE_luci-app-firewall is not set
+# CONFIG_PACKAGE_luci-app-gpon is not set
+# CONFIG_PACKAGE_luci-app-package-manager is not set
+# CONFIG_PACKAGE_luci-app-watchcat is not set
+# CONFIG_PACKAGE_luci-theme-bootstrap is not set
+# CONFIG_PACKAGE_luci-theme-footstrap is not set
+# CONFIG_PACKAGE_luci-proto-ipv6 is not set
+# CONFIG_PACKAGE_liblucihttp is not set
+# CONFIG_PACKAGE_liblucihttp-ucode is not set
+# CONFIG_PACKAGE_ucode-mod-html is not set
+# CONFIG_PACKAGE_rpcd-mod-luci is not set
+# CONFIG_PACKAGE_rpcd-mod-rrdns is not set
 # CONFIG_PACKAGE_cgi-io is not set
-# no GPON userspace: stage 1 does not use the PON line.
-# The GPON kernel drivers are still built in (CONFIG_FALCON_GPON_BUILTIN=y in falcon/config-6.18,
-# enforced by gpon-builtin.sh at the target level): they add ~600 KiB to the kernel but do not
-# interfere — they just sit idle without their userspace (omcid, omng).
-# CONFIG_PACKAGE_gpon-pon-watch is not set
-# CONFIG_PACKAGE_gpon-stack-bin is not set
-# CONFIG_PACKAGE_gpon-stack-config is not set
-# CONFIG_PACKAGE_gpon-stack-firmware is not set
-# CONFIG_PACKAGE_kmod-gpon-onu-drv is not set
-# CONFIG_PACKAGE_kmod-gpon-optic-drv is not set
-# CONFIG_PACKAGE_kmod-gpon-sfp-i2c-drv is not set
-# CONFIG_PACKAGE_kmod-ltq-ifxos is not set
-# no omci
-# CONFIG_PACKAGE_omci-utils-ng is not set
-# CONFIG_PACKAGE_omci-utils-ng-assist is not set
-# no SSH
-# CONFIG_PACKAGE_dropbear is not set
-# no firewall
+# --- REMOVE: rpcd (not needed without LuCI) ---
+# CONFIG_PACKAGE_rpcd is not set
+# CONFIG_PACKAGE_rpcd-mod-file is not set
+# CONFIG_PACKAGE_rpcd-mod-ucode is not set
+# --- REMOVE: firewall/nftables ---
 # CONFIG_PACKAGE_firewall4 is not set
 # CONFIG_PACKAGE_nftables is not set
+# CONFIG_PACKAGE_nftables-json is not set
 # CONFIG_PACKAGE_kmod-nft-core is not set
-# no dnsmasq
+# CONFIG_PACKAGE_kmod-nf-conntrack is not set
+# CONFIG_PACKAGE_kmod-nf-flow is not set
+# CONFIG_PACKAGE_kmod-nf-log is not set
+# CONFIG_PACKAGE_kmod-nf-nat is not set
+# CONFIG_PACKAGE_kmod-nf-reject is not set
+# CONFIG_PACKAGE_kmod-nf-reject6 is not set
+# CONFIG_PACKAGE_kmod-nfnetlink is not set
+# CONFIG_PACKAGE_kmod-nft-fib is not set
+# CONFIG_PACKAGE_kmod-nft-nat is not set
+# CONFIG_PACKAGE_kmod-nft-offload is not set
+# CONFIG_PACKAGE_libmnl is not set
+# CONFIG_PACKAGE_libnftnl is not set
+# --- REMOVE: SSH ---
+# CONFIG_PACKAGE_dropbear is not set
+# --- REMOVE: dnsmasq ---
 # CONFIG_PACKAGE_dnsmasq is not set
-# no ppp
+# --- REMOVE: IPv6 ---
+# CONFIG_PACKAGE_odhcp6c is not set
+# --- REMOVE: watchcat ---
+# CONFIG_PACKAGE_watchcat is not set
+# --- REMOVE: gpon-pon-watch (not needed for installer) ---
+# CONFIG_PACKAGE_gpon-pon-watch is not set
+# --- REMOVE: omci-utils-ng-assist (not needed for installer) ---
+# CONFIG_PACKAGE_omci-utils-ng-assist is not set
+# --- REMOVE: TLS/crypto (no HTTPS needed) ---
+# CONFIG_PACKAGE_px5g-mbedtls is not set
+# CONFIG_PACKAGE_libmbedtls is not set
+# CONFIG_PACKAGE_libustream-mbedtls is not set
+# CONFIG_PACKAGE_uclient-fetch is not set
+# CONFIG_PACKAGE_libuclient is not set
+# --- REMOVE: package manager ---
+# CONFIG_PACKAGE_apk is not set
+# CONFIG_PACKAGE_apk-mbedtls is not set
+# CONFIG_PACKAGE_usign is not set
+# CONFIG_PACKAGE_openwrt-keyring is not set
+# --- REMOVE: misc ---
+# CONFIG_PACKAGE_fwtool is not set
+# CONFIG_PACKAGE_knot-resolver_dnstap is not set
 # CONFIG_PACKAGE_ppp is not set
 # CONFIG_PACKAGE_kmod-ppp is not set
-# no STP
 # CONFIG_PACKAGE_ustp is not set
-# no watchcat
-# CONFIG_PACKAGE_watchcat is not set
-# no package manager
-# CONFIG_PACKAGE_apk is not set
-# no uboot-envtools (the conversion writes the env block directly)
-# CONFIG_PACKAGE_uboot-envtools is not set
-# no TLS
-# CONFIG_PACKAGE_px5g-mbedtls is not set
 # CONFIG_PACKAGE_kmod-lib-crc-ccitt is not set
 # target optimization
 CONFIG_TARGET_OPTIMIZATION="-Os -pipe -mno-branch-likely -mips32r2 -mtune=34kc -mdsp"
