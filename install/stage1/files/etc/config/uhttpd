@@ -1,0 +1,7 @@
+config uhttpd 'main'
+	list listen_http '0.0.0.0:80'
+	option home '/www'
+	option cgi_prefix '/cgi-bin'
+	option max_requests '2'
+	option script_timeout '600'
+	option network_timeout '120'

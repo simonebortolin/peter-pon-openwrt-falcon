@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Peter-Pon Installer — Zyxel PMG3000-D20B</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:system-ui,-apple-system,sans-serif;background:#1a1a2e;color:#e0e0e0;min-height:100vh;display:flex;align-items:center;justify-content:center}
+.card{background:#16213e;border-radius:12px;padding:2rem;max-width:520px;width:90%;box-shadow:0 8px 32px rgba(0,0,0,.4)}
+h1{font-size:1.3rem;margin-bottom:.3rem;color:#fff}
+.sub{font-size:.85rem;color:#8899aa;margin-bottom:1.5rem}
+.warn{background:#2a1a00;border:1px solid #664400;border-radius:8px;padding:.8rem;margin-bottom:1.2rem;font-size:.82rem;line-height:1.5}
+.warn b{color:#ffaa33}
+label.upload{display:block;border:2px dashed #334;border-radius:8px;padding:2rem;text-align:center;cursor:pointer;transition:border-color .2s}
+label.upload:hover{border-color:#4488cc}
+label.upload span{display:block;font-size:.9rem;color:#8899aa}
+label.upload .name{color:#fff;margin-top:.5rem;font-size:.85rem;word-break:break-all}
+input[type=file]{display:none}
+button{display:block;width:100%;margin-top:1rem;padding:.8rem;background:#0f3460;color:#fff;border:none;border-radius:8px;font-size:1rem;cursor:pointer;transition:background .2s}
+button:hover{background:#1a4a80}
+button:disabled{background:#333;color:#666;cursor:not-allowed}
+#progress{display:none;margin-top:1rem}
+#progress .bar{background:#222;border-radius:4px;height:8px;overflow:hidden}
+#progress .fill{background:#4488cc;height:100%;width:0;transition:width .3s}
+#status{margin-top:.8rem;font-size:.85rem;line-height:1.6;white-space:pre-line}
+.ok{color:#44cc88}.err{color:#cc4444}
+</style>
+</head>
+<body>
+<div class="card">
+<h1>Peter-Pon Installer</h1>
+<p class="sub">Zyxel PMG3000-D20B — Stage 1</p>
+<div class="warn">
+<b>⚠ Do NOT power off</b> during the flash. The module will be unreachable for about one minute while writing.
+If a power failure occurs, serial recovery is needed (115200 8N1, YMODEM).
+</div>
+<div>
+<label class="upload" id="drop">
+<span>Select or drop the Peter-Pon<br><code>*-erofs-sysupgrade.bin</code></span>
+<span class="name" id="fname"></span>
+<input type="file" id="fw" accept=".bin">
+</label>
+<button type="button" id="btn" disabled>Flash firmware</button>
+</div>
+<div id="progress"><div class="bar"><div class="fill" id="fill"></div></div></div>
+<div id="status"></div>
+</div>
+<script>
+var fw=document.getElementById('fw'),btn=document.getElementById('btn'),
+    fname=document.getElementById('fname'),prog=document.getElementById('progress'),
+    fill=document.getElementById('fill'),status=document.getElementById('status'),
+    drop=document.getElementById('drop');
+fw.onchange=function(){
+  if(fw.files.length){fname.textContent=fw.files[0].name;btn.disabled=false}
+  else{fname.textContent='';btn.disabled=true}
+};
+drop.ondragover=function(e){e.preventDefault();drop.style.borderColor='#4488cc'};
+drop.ondragleave=function(){drop.style.borderColor='#334'};
+drop.ondrop=function(e){e.preventDefault();drop.style.borderColor='#334';
+  if(e.dataTransfer.files.length){fw.files=e.dataTransfer.files;fw.onchange()}};
+btn.onclick=function(){
+  if(!fw.files.length)return;
+  btn.disabled=true;btn.textContent='Uploading…';
+  prog.style.display='block';status.textContent='';
+  var xhr=new XMLHttpRequest();
+  xhr.upload.onprogress=function(e){if(e.lengthComputable){
+    var p=Math.round(e.loaded/e.total*100);
+    fill.style.width=p+'%';btn.textContent='Uploading… '+p+'%'}};
+  xhr.onload=function(){
+    try{var r=JSON.parse(xhr.responseText);
+      if(r.ok){status.innerHTML='<span class="ok">'+esc(r.msg)+'</span>';
+        btn.textContent='Rebooting…';setTimeout(function(){
+          status.innerHTML+='\\n\\nThe module is rebooting into Peter-Pon.\\nWait about two minutes, then open <a href="http://192.168.1.1" style="color:#4488cc">192.168.1.1</a>.'},2000)}
+      else{status.innerHTML='<span class="err">'+esc(r.msg)+'</span>';btn.disabled=false;btn.textContent='Flash firmware'}}
+    catch(x){status.innerHTML='<span class="err">'+esc(xhr.responseText||'No response')+'</span>';btn.disabled=false;btn.textContent='Flash firmware'}};
+  xhr.onerror=function(){status.innerHTML='<span class="err">Upload failed (connection lost).</span>';btn.disabled=false;btn.textContent='Flash firmware'};
+  xhr.open('POST','/cgi-bin/convert.sh');
+  xhr.setRequestHeader('Content-Type','application/octet-stream');
+  xhr.send(fw.files[0])};
+function esc(s){var d=document.createElement('div');d.textContent=s;return d.innerHTML}
+</script>
+</body>
+</html>

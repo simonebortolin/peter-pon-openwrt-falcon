@@ -1,0 +1,8 @@
+#!/bin/sh
+# disable services that are not needed in stage 1
+for s in dnsmasq firewall odhcpd dropbear; do
+	[ -f "/etc/init.d/$s" ] && /etc/init.d/$s disable 2>/dev/null
+done
+# enable uhttpd
+[ -f /etc/init.d/uhttpd ] && /etc/init.d/uhttpd enable
+exit 0

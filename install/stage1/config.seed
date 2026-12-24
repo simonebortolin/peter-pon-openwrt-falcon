@@ -1,0 +1,129 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Stage 1 installer for Zyxel PMG3000-D20B: a minimal initramfs image that provides a web interface
+# to upload and flash the full Peter-Pon firmware. Built from the same OpenWrt tree as the main image.
+# Copy to .config in the OpenWrt tree, then make defconfig && make.
+# The resulting *-initramfs-kernel.bin is wrapped in a T&W header by tw_pack.py.
+CONFIG_KERNEL_BUILD_DOMAIN="buildhost"
+CONFIG_KERNEL_BUILD_USER="builder"
+CONFIG_TARGET_lantiq=y
+CONFIG_TARGET_lantiq_falcon=y
+CONFIG_TARGET_lantiq_falcon_DEVICE_huawei_ma5671a=y
+CONFIG_DEVEL=y
+CONFIG_TOOLCHAINOPTS=y
+# busybox: static, with the tools the conversion needs
+CONFIG_BUSYBOX_CUSTOM=y
+CONFIG_BUSYBOX_CONFIG_DEVMEM=y
+CONFIG_BUSYBOX_CONFIG_FEATURE_EDITING_HISTORY=64
+CONFIG_BUSYBOX_CONFIG_FEATURE_EDITING_MAX_LEN=1024
+# CONFIG_BUSYBOX_CONFIG_FEATURE_SH_HISTFILESIZE is not set
+CONFIG_BUSYBOX_CONFIG_FLOAT_DURATION=y
+CONFIG_BUSYBOX_CONFIG_GZIP_FAST=2
+CONFIG_BUSYBOX_CONFIG_MD5_SMALL=0
+CONFIG_BUSYBOX_CONFIG_SHA1_SMALL=0
+CONFIG_BUSYBOX_CONFIG_SHA3_SMALL=0
+CONFIG_BUSYBOX_CONFIG_STATIC=y
+# no SSH, no TFTP, no FTP: web only
+# CONFIG_BUSYBOX_CONFIG_FEATURE_TFTP_BLOCKSIZE is not set
+# CONFIG_BUSYBOX_CONFIG_FEATURE_TFTP_GET is not set
+# CONFIG_BUSYBOX_CONFIG_FEATURE_TFTP_PUT is not set
+# CONFIG_BUSYBOX_CONFIG_FTPPUT is not set
+# CONFIG_BUSYBOX_CONFIG_TFTP is not set
+# CONFIG_BUSYBOX_CONFIG_UUDECODE is not set
+# CONFIG_BUSYBOX_CONFIG_UUENCODE is not set
+# GCC
+# CONFIG_GCC_USE_VERSION_14 is not set
+CONFIG_GCC_USE_VERSION_15=y
+CONFIG_GCC_VERSION="15.3.0"
+# image: initramfs only, no rootfs on flash
+CONFIG_IMAGEOPT=y
+CONFIG_TARGET_ROOTFS_INITRAMFS=y
+CONFIG_TARGET_INITRAMFS_COMPRESSION_LZMA=y
+# CONFIG_TARGET_ROOTFS_EROFS is not set
+# CONFIG_TARGET_ROOTFS_SQUASHFS is not set
+# kernel: optimized for size
+# CONFIG_KERNEL_AIO is not set
+# CONFIG_KERNEL_CC_OPTIMIZE_FOR_PERFORMANCE is not set
+CONFIG_KERNEL_CC_OPTIMIZE_FOR_SIZE=y
+CONFIG_KERNEL_CC_STACKPROTECTOR_NONE=y
+# CONFIG_KERNEL_CC_STACKPROTECTOR_REGULAR is not set
+CONFIG_KERNEL_CFLAGS="-mdsp -ffixed-ac1hi -ffixed-ac1lo -ffixed-ac2hi -ffixed-ac2lo -ffixed-ac3hi -ffixed-ac3lo"
+# CONFIG_KERNEL_CGROUPS is not set
+CONFIG_KERNEL_DEVMEM=y
+# CONFIG_KERNEL_ELF_CORE is not set
+# CONFIG_KERNEL_EROFS_FS is not set
+# CONFIG_KERNEL_EROFS_FS_ZIP is not set
+# CONFIG_KERNEL_EROFS_FS_ZIP_LZMA is not set
+# CONFIG_KERNEL_FANOTIFY is not set
+# CONFIG_KERNEL_FHANDLE is not set
+# CONFIG_KERNEL_FS_POSIX_ACL is not set
+# CONFIG_KERNEL_IPV6_MROUTE is not set
+# CONFIG_KERNEL_IPV6_SEG6_LWTUNNEL is not set
+# CONFIG_KERNEL_IP_MROUTE is not set
+# CONFIG_KERNEL_KEYS is not set
+# CONFIG_KERNEL_MPTCP is not set
+# CONFIG_KERNEL_NAMESPACES is not set
+# CONFIG_KERNEL_NET_L3_MASTER_DEV is not set
+# CONFIG_KERNEL_NF_CONNTRACK_TIMEOUT is not set
+# CONFIG_KERNEL_POSIX_MQUEUE is not set
+# CONFIG_KERNEL_SECCOMP is not set
+# CONFIG_KERNEL_STACKPROTECTOR is not set
+# CONFIG_KERNEL_SWAP is not set
+# CONFIG_KERNEL_WERROR is not set
+# packages: minimal — the web server, mtd writer, and what the conversion script needs
+CONFIG_PACKAGE_mtd=y
+CONFIG_PACKAGE_uhttpd=y
+# CONFIG_PACKAGE_uhttpd-mod-ubus is not set
+# CONFIG_PACKAGE_uhttpd-mod-ucode is not set
+# no LuCI, no rpcd, no cgi-io
+# CONFIG_PACKAGE_luci-base is not set
+# CONFIG_PACKAGE_rpcd is not set
+# CONFIG_PACKAGE_cgi-io is not set
+# no GPON userspace: stage 1 does not use the PON line.
+# The GPON kernel drivers are still built in (CONFIG_FALCON_GPON_BUILTIN=y in falcon/config-6.18,
+# enforced by gpon-builtin.sh at the target level): they add ~600 KiB to the kernel but do not
+# interfere — they just sit idle without their userspace (omcid, omng).
+# CONFIG_PACKAGE_gpon-pon-watch is not set
+# CONFIG_PACKAGE_gpon-stack-bin is not set
+# CONFIG_PACKAGE_gpon-stack-config is not set
+# CONFIG_PACKAGE_gpon-stack-firmware is not set
+# CONFIG_PACKAGE_kmod-gpon-onu-drv is not set
+# CONFIG_PACKAGE_kmod-gpon-optic-drv is not set
+# CONFIG_PACKAGE_kmod-gpon-sfp-i2c-drv is not set
+# CONFIG_PACKAGE_kmod-ltq-ifxos is not set
+# no omci
+# CONFIG_PACKAGE_omci-utils-ng is not set
+# CONFIG_PACKAGE_omci-utils-ng-assist is not set
+# no SSH
+# CONFIG_PACKAGE_dropbear is not set
+# no firewall
+# CONFIG_PACKAGE_firewall4 is not set
+# CONFIG_PACKAGE_nftables is not set
+# CONFIG_PACKAGE_kmod-nft-core is not set
+# no dnsmasq
+# CONFIG_PACKAGE_dnsmasq is not set
+# no ppp
+# CONFIG_PACKAGE_ppp is not set
+# CONFIG_PACKAGE_kmod-ppp is not set
+# no STP
+# CONFIG_PACKAGE_ustp is not set
+# no watchcat
+# CONFIG_PACKAGE_watchcat is not set
+# no package manager
+# CONFIG_PACKAGE_apk is not set
+# no uboot-envtools (the conversion writes the env block directly)
+# CONFIG_PACKAGE_uboot-envtools is not set
+# no TLS
+# CONFIG_PACKAGE_px5g-mbedtls is not set
+# CONFIG_PACKAGE_kmod-lib-crc-ccitt is not set
+# target optimization
+CONFIG_TARGET_OPTIMIZATION="-Os -pipe -mno-branch-likely -mips32r2 -mtune=34kc -mdsp"
+CONFIG_TARGET_OPTIONS=y
+CONFIG_TARGET_PREINIT_IFNAME="lct0"
+CONFIG_TARGET_PREINIT_TIMEOUT=1
+CONFIG_PREINITOPT=y
+# CONFIG_USE_FS_ACL_ATTR is not set
+CONFIG_USE_GC_SECTIONS=y
+CONFIG_USE_LTO=y
+# CONFIG_USE_MIPS16 is not set
+# CONFIG_USE_SECCOMP is not set
+CONFIG_ZLIB_OPTIMIZE_SPEED=y
