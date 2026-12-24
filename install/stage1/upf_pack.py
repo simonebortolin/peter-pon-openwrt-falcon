@@ -83,7 +83,7 @@ def main():
 
     crc = zlib.crc32(upf) & 0xFFFFFFFF
     upf = bytearray(upf)
-    struct.pack_into('<I', upf, 104, crc)
+    struct.pack_into('>I', upf, 104, crc)  # big-endian per the T&W UPF format
 
     with open(args.output, 'wb') as f:
         f.write(bytes(upf))
