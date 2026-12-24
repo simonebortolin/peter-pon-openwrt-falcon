@@ -60,14 +60,22 @@ def main():
     p = argparse.ArgumentParser(description='Wrap a T&W image in UPF format for the Zyxel PMG3000-D20B web GUI')
     p.add_argument('input', help='Input file (T&W-wrapped .bin from tw_pack.py)')
     p.add_argument('output', help='Output file (.upf for the stock web GUI)')
-    p.add_argument('--version', default='V1.00(ABVJ.0)b3v',
-                   help='Software version string (default: V1.00(ABVJ.0)b3v)')
+    p.add_argument('--version', default='V3.00(ABVJ.0)b1a',
+                   help='Software version string (default: V3.00(ABVJ.0)b1a)')
     args = p.parse_args()
+
+    SLOT_SIZE = 3648 * 1024  # ImageA partition: 3735552 bytes
 
     tw_image = open(args.input, 'rb').read()
     if len(tw_image) < 1024:
         print(f'Error: input too small ({len(tw_image)} bytes)', file=sys.stderr)
         sys.exit(1)
+    if len(tw_image) > SLOT_SIZE:
+        print(f'Error: input too large ({len(tw_image)} bytes > {SLOT_SIZE})', file=sys.stderr)
+        sys.exit(1)
+
+    # pad to full partition size (the stock web GUI expects an exact mtd dump)
+    tw_image += b'\xff' * (SLOT_SIZE - len(tw_image))
 
     hdr = build_upf_header(args.version)
 
