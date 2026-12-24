@@ -44,7 +44,7 @@ fi
 cp -a "$here/files" "$dir/files"
 
 echo "stage1/build.sh: building (this takes a while on the first run)..."
-( cd "$dir" && make -j"$(nproc)" )
+( cd "$dir" && FORCE_UNSAFE_CONFIGURE=1 make -j"$(nproc)" )
 
 # find the initramfs kernel
 INITRAMFS=$(find "$dir/bin" -name '*-initramfs-kernel.bin' -type f 2>/dev/null | head -1)
