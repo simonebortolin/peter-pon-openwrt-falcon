@@ -56,9 +56,13 @@ echo "stage1/build.sh: initramfs kernel: $INITRAMFS ($(wc -c < "$INITRAMFS" | tr
 OUT="$here/pmg3000-stage1.bin"
 python3 "$here/tw_pack.py" "$INITRAMFS" "$OUT" || die "tw_pack.py failed"
 
+# wrap in UPF header for the stock web GUI
+UPF="$here/pmg3000-stage1.upf"
+python3 "$here/upf_pack.py" "$OUT" "$UPF" || die "upf_pack.py failed"
+
 echo ""
 echo "stage1/build.sh: done."
-echo "  Output: $OUT"
+echo "  Output: $UPF"
 echo "  Upload this file through the stock Zyxel web GUI to install Peter-Pon."
 echo ""
 
