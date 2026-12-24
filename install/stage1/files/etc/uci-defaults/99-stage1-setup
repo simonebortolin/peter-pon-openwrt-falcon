@@ -3,6 +3,7 @@
 for s in dnsmasq firewall odhcpd dropbear; do
 	[ -f "/etc/init.d/$s" ] && /etc/init.d/$s disable 2>/dev/null
 done
-# enable uhttpd
+# enable uhttpd and lan_init
 [ -f /etc/init.d/uhttpd ] && /etc/init.d/uhttpd enable
+[ -f /etc/init.d/lan_init ] && /etc/init.d/lan_init enable
 exit 0

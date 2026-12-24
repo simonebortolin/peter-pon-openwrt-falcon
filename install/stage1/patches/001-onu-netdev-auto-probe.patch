@@ -1,6 +1,22 @@
 --- a/package/gpon/gpon-onu-drv/src/netdev/drv_onu_netdev.c
 +++ b/package/gpon/gpon-onu-drv/src/netdev/drv_onu_netdev.c
-@@ -689,6 +689,8 @@
+@@ -616,7 +616,13 @@
+ STATIC int onu_netdev_probe(struct platform_device *pdev)
+ {
+ 	int i, err;
+-	uint8_t max_lan_port;
++	uint8_t max_lan_port;
++
++	max_lan_port = net_lan_max_port_get();
++	if (max_lan_port == 0) {
++		max_lan_port = 1;
++		SW_INFO("GPE capability unavailable, defaulting to %u LAN port(s)\n",
++			max_lan_port);
++	}
+
+-	max_lan_port = net_lan_max_port_get();
+ 	for (i = 0; i < ONU_NET_MAX_NETDEV_PORT; i++) {
+@@ -689,6 +695,8 @@
  	};
 
 +static struct platform_device *onu_netdev_auto_pdev;
@@ -8,7 +24,7 @@
  STATIC __attribute__((__noipa__)) int __init onu_netdev_mod_init(void)	/* noipa: gpon cpu0 island */
  {
  	int ret;
-@@ -706,6 +708,15 @@
+@@ -706,6 +714,15 @@
  		return -ENODEV;
  	}
 
@@ -24,7 +40,7 @@
  	return 0;
  }
 
-@@ -714,6 +725,10 @@
+@@ -714,6 +731,10 @@
  	SW_DBG("exit\n");
 
  	net_buf_ops_register(NULL);
