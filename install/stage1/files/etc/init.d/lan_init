@@ -2,17 +2,20 @@
 
 START=15
 
+# log to kernel ring buffer so it appears on serial console
+klog() {
+	echo "<6>lan_init: $*" > /dev/kmsg 2>/dev/null
+	logger -t lan_init "$*"
+}
+
 log_run() {
-	local tag="lan_init"
 	local desc="$1"; shift
-	logger -t "$tag" ">>> $desc: $*"
+	klog ">>> $desc: $*"
 	local out
 	out=$("$@" 2>&1)
 	local rc=$?
-	if [ -n "$out" ]; then
-		logger -t "$tag" "    output: $out"
-	fi
-	logger -t "$tag" "    rc=$rc"
+	[ -n "$out" ] && klog "    output: $out"
+	klog "    rc=$rc"
 	return $rc
 }
 
@@ -20,22 +23,22 @@ start() {
 	local cli=/usr/sbin/onu_cli
 
 	if [ ! -c /dev/onu0 ]; then
-		logger -t lan_init "ERROR: /dev/onu0 not found"
+		klog "ERROR: /dev/onu0 not found"
 		return 0
 	fi
 	if [ ! -x "$cli" ]; then
-		logger -t lan_init "ERROR: $cli not found or not executable"
+		klog "ERROR: $cli not found or not executable"
 		return 0
 	fi
 
-	logger -t lan_init "=== starting GPE + LAN init ==="
+	klog "=== starting GPE + LAN init ==="
 
 	# check firmware files
 	for f in falcon_gpe_fw.bin tse0.bin tse1.bin tse2.bin tse3.bin tse4.bin tse5.bin; do
 		if [ -f "/lib/firmware/sfu/$f" ]; then
-			logger -t lan_init "firmware: /lib/firmware/sfu/$f OK ($(wc -c < /lib/firmware/sfu/$f) bytes)"
+			klog "firmware: /lib/firmware/sfu/$f OK ($(wc -c < /lib/firmware/sfu/$f) bytes)"
 		else
-			logger -t lan_init "firmware: /lib/firmware/sfu/$f MISSING!"
+			klog "firmware: /lib/firmware/sfu/$f MISSING!"
 		fi
 	done
 
@@ -53,30 +56,36 @@ start() {
 	sleep 2
 
 	# network interfaces status
-	logger -t lan_init "=== ip link ==="
+	klog "=== network status ==="
 	ip link 2>&1 | while IFS= read -r line; do
-		logger -t lan_init "  $line"
+		klog "  $line"
 	done
 
 	if ip link show lct0 >/dev/null 2>&1; then
 		ip addr add 10.10.1.1/24 dev lct0
 		ip link set lct0 up
-		logger -t lan_init "lct0 configured: 10.10.1.1/24 UP"
+		klog "lct0 configured: 10.10.1.1/24 UP"
 
-		# check link state after a moment
-		sleep 2
-		local carrier
+		# check link state
+		sleep 3
+		local carrier operstate speed duplex
 		carrier=$(cat /sys/class/net/lct0/carrier 2>/dev/null)
-		local operstate
 		operstate=$(cat /sys/class/net/lct0/operstate 2>/dev/null)
-		logger -t lan_init "lct0 carrier=$carrier operstate=$operstate"
+		speed=$(cat /sys/class/net/lct0/speed 2>/dev/null)
+		duplex=$(cat /sys/class/net/lct0/duplex 2>/dev/null)
+		klog "lct0: carrier=$carrier operstate=$operstate speed=$speed duplex=$duplex"
+
+		# rx/tx stats
+		local rxp txp rxe txe
+		rxp=$(cat /sys/class/net/lct0/statistics/rx_packets 2>/dev/null)
+		txp=$(cat /sys/class/net/lct0/statistics/tx_packets 2>/dev/null)
+		rxe=$(cat /sys/class/net/lct0/statistics/rx_errors 2>/dev/null)
+		txe=$(cat /sys/class/net/lct0/statistics/tx_errors 2>/dev/null)
+		klog "lct0: rx_packets=$rxp tx_packets=$txp rx_errors=$rxe tx_errors=$txe"
 	else
-		logger -t lan_init "ERROR: lct0 not found after init"
-		logger -t lan_init "available net devices:"
-		ls /sys/class/net/ 2>&1 | while IFS= read -r line; do
-			logger -t lan_init "  $line"
-		done
+		klog "ERROR: lct0 not found after init"
+		klog "net devices: $(ls /sys/class/net/ 2>&1)"
 	fi
 
-	logger -t lan_init "=== done ==="
+	klog "=== done ==="
 }
