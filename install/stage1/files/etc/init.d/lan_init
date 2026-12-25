@@ -42,6 +42,9 @@ start() {
 		fi
 	done
 
+	# PLOAM init: initializes the event FIFO — MUST be called before GPE init
+	log_run "ploami" $cli ploami
+
 	# GPE init: load firmware and start the packet engine
 	log_run "gpei" $cli gpei falcon_gpe_fw.bin 1 1 1 1 1 1 1 1 1 1 1 1 1 0 6 0 0 0
 
