@@ -79,6 +79,8 @@ btn.onclick=function(){
   xhr.setRequestHeader('Content-Type','application/octet-stream');
   xhr.send(fw.files[0])};
 function esc(s){var d=document.createElement('div');d.textContent=s;return d.innerHTML}
+/* cancel watchdog revert timer on page load */
+(new Image()).src='/cgi-bin/alive.sh?t='+Date.now();
 </script>
 </body>
 </html>

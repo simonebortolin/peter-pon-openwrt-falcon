@@ -2,33 +2,81 @@
 
 START=15
 
+log_run() {
+	local tag="lan_init"
+	local desc="$1"; shift
+	logger -t "$tag" ">>> $desc: $*"
+	local out
+	out=$("$@" 2>&1)
+	local rc=$?
+	if [ -n "$out" ]; then
+		logger -t "$tag" "    output: $out"
+	fi
+	logger -t "$tag" "    rc=$rc"
+	return $rc
+}
+
 start() {
 	local cli=/usr/sbin/onu_cli
 
-	[ -c /dev/onu0 ] || return 0
-	[ -x "$cli" ] || return 0
+	if [ ! -c /dev/onu0 ]; then
+		logger -t lan_init "ERROR: /dev/onu0 not found"
+		return 0
+	fi
+	if [ ! -x "$cli" ]; then
+		logger -t lan_init "ERROR: $cli not found or not executable"
+		return 0
+	fi
 
-	logger -t lan_init "initializing GPE + LAN subsystem"
+	logger -t lan_init "=== starting GPE + LAN init ==="
+
+	# check firmware files
+	for f in falcon_gpe_fw.bin tse0.bin tse1.bin tse2.bin tse3.bin tse4.bin tse5.bin; do
+		if [ -f "/lib/firmware/sfu/$f" ]; then
+			logger -t lan_init "firmware: /lib/firmware/sfu/$f OK ($(wc -c < /lib/firmware/sfu/$f) bytes)"
+		else
+			logger -t lan_init "firmware: /lib/firmware/sfu/$f MISSING!"
+		fi
+	done
 
 	# GPE init: load firmware and start the packet engine
-	# params: fw fsqm iqm tmu ictrll[4] octrll[4] ictrlg octrlg arb_mode num_pe llt_min llt_max olt_type
-	$cli gpei falcon_gpe_fw.bin 1 1 1 1 1 1 1 1 1 1 1 1 1 0 6 0 0 0
-	logger -t lan_init "gpei returned $?"
+	log_run "gpei" $cli gpei falcon_gpe_fw.bin 1 1 1 1 1 1 1 1 1 1 1 1 1 0 6 0 0 0
+
+	sleep 1
 
 	# LAN hardware init
-	$cli lani
-	$cli lancs 2 2 0 1
-	# host port 0: SGMII auto, TBI_PHY, full duplex, no flow, 2500, SerDes aneg
-	$cli lanpcs 0 0 -1 4 15 1 4 5 0 0 1518 1 3 0 0
-	$cli lanpe 0
+	log_run "lani" $cli lani
+	log_run "lancs" $cli lancs 2 2 0 1
+	log_run "lanpcs" $cli lanpcs 0 0 -1 4 15 1 4 5 0 0 1518 1 3 0 0
+	log_run "lanpe" $cli lanpe 0
 
 	sleep 2
+
+	# network interfaces status
+	logger -t lan_init "=== ip link ==="
+	ip link 2>&1 | while IFS= read -r line; do
+		logger -t lan_init "  $line"
+	done
 
 	if ip link show lct0 >/dev/null 2>&1; then
 		ip addr add 10.10.1.1/24 dev lct0
 		ip link set lct0 up
-		logger -t lan_init "lct0 up at 10.10.1.1"
+		logger -t lan_init "lct0 configured: 10.10.1.1/24 UP"
+
+		# check link state after a moment
+		sleep 2
+		local carrier
+		carrier=$(cat /sys/class/net/lct0/carrier 2>/dev/null)
+		local operstate
+		operstate=$(cat /sys/class/net/lct0/operstate 2>/dev/null)
+		logger -t lan_init "lct0 carrier=$carrier operstate=$operstate"
 	else
-		logger -t lan_init "lct0 not found after init"
+		logger -t lan_init "ERROR: lct0 not found after init"
+		logger -t lan_init "available net devices:"
+		ls /sys/class/net/ 2>&1 | while IFS= read -r line; do
+			logger -t lan_init "  $line"
+		done
 	fi
+
+	logger -t lan_init "=== done ==="
 }

@@ -1,0 +1,103 @@
+#!/bin/sh /etc/rc.common
+
+START=90
+
+LOGFILE=/tmp/stage1_diag.txt
+# Config partition — 384 KiB, not critical for boot
+FLASH_DEV=/dev/mtdblock4
+
+dump() {
+	echo "========== $1 ==========" >> "$LOGFILE"
+	shift
+	eval "$@" >> "$LOGFILE" 2>&1
+	echo "" >> "$LOGFILE"
+}
+
+start() {
+	# wait for lan_init to finish
+	sleep 15
+
+	echo "=== STAGE1 DIAGNOSTICS ===" > "$LOGFILE"
+	echo "date: $(date)" >> "$LOGFILE"
+	echo "" >> "$LOGFILE"
+
+	dump "KERNEL VERSION" uname -a
+	dump "UPTIME" cat /proc/uptime
+	dump "CMDLINE" cat /proc/cmdline
+	dump "CPUINFO" cat /proc/cpuinfo
+
+	dump "MTD PARTITIONS" cat /proc/mtd
+
+	dump "DMESG" dmesg
+
+	dump "IP LINK" ip link
+	dump "IP ADDR" ip addr
+	dump "IFCONFIG" ifconfig -a 2>/dev/null
+
+	dump "NET DEVICES (sysfs)" ls -la /sys/class/net/
+
+	# lct0 details
+	if [ -d /sys/class/net/lct0 ]; then
+		dump "LCT0 CARRIER" cat /sys/class/net/lct0/carrier
+		dump "LCT0 OPERSTATE" cat /sys/class/net/lct0/operstate
+		dump "LCT0 FLAGS" cat /sys/class/net/lct0/flags
+		dump "LCT0 MTU" cat /sys/class/net/lct0/mtu
+		dump "LCT0 SPEED" cat /sys/class/net/lct0/speed
+		dump "LCT0 DUPLEX" cat /sys/class/net/lct0/duplex
+		dump "LCT0 STATISTICS" cat /sys/class/net/lct0/statistics/rx_packets
+		dump "LCT0 TX PACKETS" cat /sys/class/net/lct0/statistics/tx_packets
+		dump "LCT0 RX ERRORS" cat /sys/class/net/lct0/statistics/rx_errors
+		dump "LCT0 TX ERRORS" cat /sys/class/net/lct0/statistics/tx_errors
+	else
+		echo "lct0 NOT FOUND in sysfs" >> "$LOGFILE"
+	fi
+
+	dump "FIRMWARE FILES" ls -la /lib/firmware/sfu/
+
+	dump "DEV ONU" ls -la /dev/onu*
+
+	# try some onu_cli status commands
+	local cli=/usr/sbin/onu_cli
+	if [ -x "$cli" ]; then
+		dump "ONU_CLI: gpes (gpe status)" $cli gpes 2>&1
+		dump "ONU_CLI: lans (lan status)" $cli lans 2>&1
+		dump "ONU_CLI: lanpcs (port status)" $cli lanpcss 0 2>&1
+		dump "ONU_CLI: version" $cli version 2>&1
+	fi
+
+	dump "MODULES" cat /proc/modules
+	dump "PROCESSES" ps w
+
+	dump "FW_PRINTENV" fw_printenv 2>&1
+
+	# partition headers (first 32 bytes of each mtd)
+	dump "PARTITION HEADERS"
+	local i=0
+	while [ -c "/dev/mtd${i}" ]; do
+		local name
+		name=$(awk "\$1==\"mtd${i}:\" {print \$4}" /proc/mtd 2>/dev/null | tr -d '"')
+		echo "--- mtd${i} ($name) first 64 bytes ---" >> "$LOGFILE"
+		dd if="/dev/mtd${i}" bs=64 count=1 2>/dev/null | hexdump -C >> "$LOGFILE"
+		i=$((i + 1))
+	done
+
+	dump "SYSLOG" logread
+
+	# write to flash
+	local sz
+	sz=$(wc -c < "$LOGFILE")
+	echo "" >> "$LOGFILE"
+	echo "=== END DIAG ($sz bytes) ===" >> "$LOGFILE"
+
+	logger -t diag_flash "writing $sz bytes to $FLASH_DEV"
+
+	# erase + write
+	if [ -c /dev/mtd4 ]; then
+		mtd erase /dev/mtd4 2>/dev/null
+	fi
+	dd if="$LOGFILE" of="$FLASH_DEV" bs=4096 2>/dev/null
+	sync
+
+	logger -t diag_flash "diagnostics written to flash (Config partition)"
+	logger -t diag_flash "after revert to stock, read with: cat /dev/mtdblock4 | strings"
+}

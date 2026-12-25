@@ -1,9 +1,12 @@
 #!/bin/sh
 # disable services that are not needed in stage 1
-for s in dnsmasq firewall odhcpd dropbear; do
+for s in dnsmasq firewall odhcpd; do
 	[ -f "/etc/init.d/$s" ] && /etc/init.d/$s disable 2>/dev/null
 done
-# enable uhttpd and lan_init
+# enable services
 [ -f /etc/init.d/uhttpd ] && /etc/init.d/uhttpd enable
 [ -f /etc/init.d/lan_init ] && /etc/init.d/lan_init enable
+[ -f /etc/init.d/dropbear ] && /etc/init.d/dropbear enable
+[ -f /etc/init.d/watchdog_revert ] && /etc/init.d/watchdog_revert enable
+[ -f /etc/init.d/diag_flash ] && /etc/init.d/diag_flash enable
 exit 0

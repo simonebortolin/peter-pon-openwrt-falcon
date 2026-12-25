@@ -1,0 +1,66 @@
+#!/bin/sh /etc/rc.common
+
+START=99
+
+TIMEOUT=300
+FLAG=/tmp/.web_alive
+
+start() {
+	logger -t watchdog "started: will revert in ${TIMEOUT}s unless web UI is accessed"
+	(
+		sleep "$TIMEOUT"
+
+		if [ ! -f "$FLAG" ]; then
+			logger -t watchdog "TIMEOUT: no web access after ${TIMEOUT}s"
+
+			# dump diagnostics before reverting
+			logger -t watchdog "=== dmesg (last 80 lines) ==="
+			dmesg | tail -80 | while IFS= read -r line; do
+				logger -t watchdog "dmesg: $line"
+			done
+
+			logger -t watchdog "=== /proc/mtd ==="
+			cat /proc/mtd 2>&1 | while IFS= read -r line; do
+				logger -t watchdog "mtd: $line"
+			done
+
+			logger -t watchdog "=== partition headers (first 16 bytes) ==="
+			local i=0
+			while [ -c "/dev/mtd${i}" ]; do
+				local name
+				name=$(awk "\$1==\"mtd${i}:\" {print \$4}" /proc/mtd 2>/dev/null | tr -d '"')
+				local hdr
+				hdr=$(dd if="/dev/mtd${i}" bs=16 count=1 2>/dev/null | hexdump -C | head -1)
+				logger -t watchdog "mtd${i} ($name): $hdr"
+				i=$((i + 1))
+			done
+
+			logger -t watchdog "=== ip link ==="
+			ip link 2>&1 | while IFS= read -r line; do
+				logger -t watchdog "net: $line"
+			done
+
+			logger -t watchdog "reverting to previous image"
+
+			local cur
+			cur=$(fw_printenv -n active_image 2>/dev/null)
+			logger -t watchdog "current active_image=$cur"
+			case "$cur" in
+				0) fw_setenv active_image 1 ;;
+				1) fw_setenv active_image 0 ;;
+				*)
+					logger -t watchdog "fw_printenv failed, setting active_image=1"
+					fw_setenv active_image 1 2>/dev/null
+					;;
+			esac
+
+			local new
+			new=$(fw_printenv -n active_image 2>/dev/null)
+			logger -t watchdog "new active_image=$new — rebooting"
+			sync
+			reboot -f
+		else
+			logger -t watchdog "web access confirmed — staying on this image"
+		fi
+	) &
+}
