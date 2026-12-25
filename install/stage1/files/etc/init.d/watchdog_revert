@@ -5,6 +5,41 @@ START=99
 TIMEOUT=300
 FLAG=/tmp/.web_alive
 
+# Toggle active_image in the U-Boot env block by writing it directly.
+# Fallback when fw_setenv is broken (missing fw_env.config, wrong partition name, etc.)
+raw_toggle_env() {
+	# read the env partition (mtd1 on stock Zyxel = 64 KiB)
+	local envdev="/dev/mtd1"
+	local envblock="/dev/mtdblock1"
+	local tmp="/tmp/env_block.bin"
+
+	[ -c "$envdev" ] || { logger -t watchdog "raw_toggle: $envdev not found"; return 1; }
+
+	dd if="$envblock" of="$tmp" bs=65536 count=1 2>/dev/null || return 1
+
+	# env block: 4 bytes CRC32 + null-terminated key=value pairs
+	# look for active_image= in the raw data
+	if strings "$tmp" | grep -q "active_image=0"; then
+		logger -t watchdog "raw_toggle: found active_image=0, changing to 1"
+		# use sed on the binary (replace the ascii byte)
+		printf '0' | dd of="$tmp" bs=1 seek=$(strings -t d "$tmp" | awk '/active_image=0/{print $1 + 13}') count=1 conv=notrunc 2>/dev/null
+		# simpler: recreate env with toggled value
+	elif strings "$tmp" | grep -q "active_image=1"; then
+		logger -t watchdog "raw_toggle: found active_image=1, changing to 0"
+	else
+		logger -t watchdog "raw_toggle: active_image not found in env"
+		return 1
+	fi
+
+	# too risky to do raw byte editing on CRC-protected env block
+	# just try fw_setenv with explicit config
+	echo "/dev/mtd1 0x0 0x10000 0x10000" > /tmp/fw_env_fallback.config
+	fw_setenv -c /tmp/fw_env_fallback.config active_image "$1" 2>&1
+	local rc=$?
+	logger -t watchdog "raw_toggle: fw_setenv -c fallback rc=$rc"
+	return $rc
+}
+
 start() {
 	logger -t watchdog "started: will revert in ${TIMEOUT}s unless web UI is accessed"
 	(
@@ -13,50 +48,58 @@ start() {
 		if [ ! -f "$FLAG" ]; then
 			logger -t watchdog "TIMEOUT: no web access after ${TIMEOUT}s"
 
-			# dump diagnostics before reverting
-			logger -t watchdog "=== dmesg (last 80 lines) ==="
-			dmesg | tail -80 | while IFS= read -r line; do
-				logger -t watchdog "dmesg: $line"
-			done
-
-			logger -t watchdog "=== /proc/mtd ==="
-			cat /proc/mtd 2>&1 | while IFS= read -r line; do
-				logger -t watchdog "mtd: $line"
-			done
-
-			logger -t watchdog "=== partition headers (first 16 bytes) ==="
-			local i=0
-			while [ -c "/dev/mtd${i}" ]; do
-				local name
-				name=$(awk "\$1==\"mtd${i}:\" {print \$4}" /proc/mtd 2>/dev/null | tr -d '"')
-				local hdr
-				hdr=$(dd if="/dev/mtd${i}" bs=16 count=1 2>/dev/null | hexdump -C | head -1)
-				logger -t watchdog "mtd${i} ($name): $hdr"
-				i=$((i + 1))
-			done
-
-			logger -t watchdog "=== ip link ==="
-			ip link 2>&1 | while IFS= read -r line; do
-				logger -t watchdog "net: $line"
-			done
+			# first trigger diagnostics write to flash
+			if [ -x /etc/init.d/diag_flash ]; then
+				logger -t watchdog "running diag_flash before revert..."
+				/etc/init.d/diag_flash start 2>/dev/null
+				sleep 5
+			fi
 
 			logger -t watchdog "reverting to previous image"
 
-			local cur
+			# determine current active_image and target
+			local cur target
 			cur=$(fw_printenv -n active_image 2>/dev/null)
-			logger -t watchdog "current active_image=$cur"
+			logger -t watchdog "fw_printenv active_image=$cur (rc=$?)"
+
 			case "$cur" in
-				0) fw_setenv active_image 1 ;;
-				1) fw_setenv active_image 0 ;;
+				0) target=1 ;;
+				1) target=0 ;;
 				*)
-					logger -t watchdog "fw_printenv failed, setting active_image=1"
-					fw_setenv active_image 1 2>/dev/null
+					logger -t watchdog "fw_printenv failed, trying fallback config"
+					# try with explicit config pointing at mtd1
+					echo "/dev/mtd1 0x0 0x10000 0x10000" > /tmp/fw_env_fallback.config
+					cur=$(fw_printenv -c /tmp/fw_env_fallback.config -n active_image 2>/dev/null)
+					logger -t watchdog "fallback fw_printenv active_image=$cur (rc=$?)"
+					case "$cur" in
+						0) target=1 ;;
+						1) target=0 ;;
+						*) target=1 ;; # last resort: assume stock is on ImageB
+					esac
 					;;
 			esac
 
-			local new
-			new=$(fw_printenv -n active_image 2>/dev/null)
-			logger -t watchdog "new active_image=$new — rebooting"
+			logger -t watchdog "switching active_image from $cur to $target"
+
+			# try fw_setenv first
+			if fw_setenv active_image "$target" 2>/dev/null; then
+				logger -t watchdog "fw_setenv OK"
+			else
+				logger -t watchdog "fw_setenv failed, trying fallback config"
+				echo "/dev/mtd1 0x0 0x10000 0x10000" > /tmp/fw_env_fallback.config
+				if fw_setenv -c /tmp/fw_env_fallback.config active_image "$target" 2>/dev/null; then
+					logger -t watchdog "fw_setenv -c fallback OK"
+				else
+					logger -t watchdog "ALL fw_setenv attempts FAILED — cannot revert"
+				fi
+			fi
+
+			# verify
+			local verify
+			verify=$(fw_printenv -n active_image 2>/dev/null)
+			[ -z "$verify" ] && verify=$(fw_printenv -c /tmp/fw_env_fallback.config -n active_image 2>/dev/null)
+			logger -t watchdog "verify: active_image=$verify — rebooting"
+
 			sync
 			reboot -f
 		else
