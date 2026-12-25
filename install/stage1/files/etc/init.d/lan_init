@@ -31,34 +31,49 @@ start() {
 		return 0
 	fi
 
-	klog "=== starting GPE + LAN init ==="
+	klog "=== starting full GPON LAN init (replicating config_onu sequence) ==="
 
 	# check firmware files
 	for f in falcon_gpe_fw.bin tse0.bin tse1.bin tse2.bin tse3.bin tse4.bin tse5.bin; do
 		if [ -f "/lib/firmware/sfu/$f" ]; then
-			klog "firmware: /lib/firmware/sfu/$f OK ($(wc -c < /lib/firmware/sfu/$f) bytes)"
+			klog "firmware: $f OK ($(wc -c < /lib/firmware/sfu/$f) bytes)"
 		else
-			klog "firmware: /lib/firmware/sfu/$f MISSING!"
+			klog "firmware: $f MISSING!"
 		fi
 	done
 
-	# PLOAM init: initializes the event FIFO — MUST be called before GPE init
+	# === Step 1: PLOAM init (initializes the event FIFO) ===
 	log_run "ploami" $cli ploami
 
-	# GPE init: load firmware and start the packet engine
+	# === Step 2: GPE init (load firmware, start packet engine) ===
 	log_run "gpei" $cli gpei falcon_gpe_fw.bin 1 1 1 1 1 1 1 1 1 1 1 1 1 0 6 0 0 0
-
 	sleep 1
 
-	# LAN hardware init
+	# === Step 3: GPE shared buffer config (from config_onu cb_step_onu) ===
+	log_run "gpe_sbcs" $cli gpe_shared_buffer_cfg_set 1024 12288 12288 12288 12288
+
+	# === Step 4: LAN init sequence (from config_onu cb_step_lan) ===
 	log_run "lani" $cli lani
 	log_run "lancs" $cli lancs 2 2 0 1
+
+	# lannoi: creates the netdev platform device (lct0 may already exist from auto-probe)
+	log_run "lannoi" $cli lannoi
+
+	# lanpcs: SGMII SerDes config — auto mode, 2.5G/1G hunt, no flow control
+	# params: port=0 lanpe=0 phy=-1 gmux=4 mode=15(TBI_PHY) duplex=1 flow=4(none) speed=5(2500)
+	#         clk_delay=0 0 max_frame=1518 enable=1 aneg=3(SERDES) invtx=0 invrx=0
 	log_run "lanpcs" $cli lanpcs 0 0 -1 4 15 1 4 5 0 0 1518 1 3 0 0
+
+	# MAC pause config (from config_onu cb_step_lan)
+	log_run "lan_pause_mac" $cli lan_pause_mac_cfg_set 0 0xAC 0x9A 0x96 0x00 0x01 0x00
+
+	# === Step 5: Enable LAN port ===
 	log_run "lanpe" $cli lanpe 0
 
-	sleep 2
+	# wait for SGMII link to establish
+	sleep 3
 
-	# network interfaces status
+	# === Step 6: Configure network interface ===
 	klog "=== network status ==="
 	ip link 2>&1 | while IFS= read -r line; do
 		klog "  $line"
@@ -77,6 +92,18 @@ start() {
 		speed=$(cat /sys/class/net/lct0/speed 2>/dev/null)
 		duplex=$(cat /sys/class/net/lct0/duplex 2>/dev/null)
 		klog "lct0: carrier=$carrier operstate=$operstate speed=$speed duplex=$duplex"
+
+		# if no carrier, try cycling the port
+		if [ "$carrier" != "1" ]; then
+			klog "no carrier, trying port cycle..."
+			log_run "lanpd" $cli lanpd 0
+			sleep 1
+			log_run "lanpe2" $cli lanpe 0
+			sleep 5
+			carrier=$(cat /sys/class/net/lct0/carrier 2>/dev/null)
+			operstate=$(cat /sys/class/net/lct0/operstate 2>/dev/null)
+			klog "lct0 after cycle: carrier=$carrier operstate=$operstate"
+		fi
 
 		# rx/tx stats
 		local rxp txp rxe txe
